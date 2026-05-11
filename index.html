@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>에어코리아 - 실시간 대기질 모니터링</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:        #080c14;
+      --surface:   #0e1624;
+      --card:      #111b2e;
+      --border:    #1e2f4a;
+      --accent:    #00d4ff;
+      --accent2:   #0099cc;
+      --good:      #00e676;
+      --moderate:  #ffee58;
+      --bad:       #ff7043;
+      --vbad:      #e53935;
+      --text:      #e8f4fd;
+      --muted:     #5a7a9a;
+      --font-ko:   'Noto Sans KR', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font-ko);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 10% 20%, rgba(0,212,255,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 80% at 90% 80%, rgba(0,153,204,0.05) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: radial-gradient(circle, rgba(0,212,255,0.12) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.4;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      padding: 20px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      background: rgba(8,12,20,0.85);
+    }
+
+    .logo { display: flex; align-items: center; gap: 12px; }
+    .logo-icon {
+      width: 42px; height: 42px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; box-shadow: 0 0 20px rgba(0,212,255,0.4);
+    }
+    .logo-text { font-size: 20px; font-weight: 700; letter-spacing: -0.5px; }
+    .logo-text span { color: var(--accent); }
+
+    .header-right { display: flex; align-items: center; gap: 16px; }
+    .api-badge {
+      font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 4px 10px; border-radius: 20px; letter-spacing: 0.5px;
+    }
+
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--good); box-shadow: 0 0 8px var(--good);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(1.3); }
+    }
+
+    main { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 40px 24px 80px; }
+
+    .hero { text-align: center; margin-bottom: 48px; animation: fadeUp 0.8s ease both; }
+    .hero-tag {
+      display: inline-block; font-size: 11px; font-weight: 500; letter-spacing: 3px;
+      text-transform: uppercase; color: var(--accent); background: rgba(0,212,255,0.08);
+      border: 1px solid rgba(0,212,255,0.2); padding: 6px 16px; border-radius: 20px; margin-bottom: 20px;
+    }
+    .hero h1 { font-size: clamp(28px, 5vw, 52px); font-weight: 900; line-height: 1.15; letter-spacing: -1.5px; margin-bottom: 14px; }
+    .hero h1 .highlight { background: linear-gradient(90deg, var(--accent), #7b61ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .hero p { font-size: 15px; color: var(--muted); font-weight: 300; max-width: 500px; margin: 0 auto; line-height: 1.7; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .controls { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-bottom: 40px; animation: fadeUp 0.8s ease 0.15s both; }
+    .select-wrapper { position: relative; }
+    .select-wrapper::after {
+      content: ''; position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+      width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent;
+      border-top: 5px solid var(--muted); pointer-events: none;
+    }
+
+    select {
+      appearance: none; background: var(--card); border: 1px solid var(--border);
+      color: var(--text); font-family: var(--font-ko); font-size: 14px;
+      padding: 12px 40px 12px 18px; border-radius: 10px; cursor: pointer;
+      transition: border-color 0.2s, box-shadow 0.2s; min-width: 160px;
+    }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 12px 24px;
+      border-radius: 10px; border: none; font-family: var(--font-ko);
+      font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #000; box-shadow: 0 4px 20px rgba(0,212,255,0.3); }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 28px rgba(0,212,255,0.45); }
+    .spinner { width: 16px; height: 16px; border: 2px solid rgba(0,0,0,0.3); border-top-color: #000; border-radius: 50%; animation: spin 0.7s linear infinite; display: none; }
+    .loading .spinner { display: block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .summary-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 36px; animation: fadeUp 0.8s ease 0.25s both; }
+    .summary-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; position: relative; overflow: hidden; }
+    .card-label { font-size: 11px; font-weight: 500; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+    .card-value { font-family: var(--font-mono); font-size: 32px; font-weight: 700; color: var(--accent); line-height: 1; margin-bottom: 6px; }
+
+    .table-wrapper { background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; }
+    th { padding: 14px 18px; font-size: 11px; font-weight: 600; color: var(--muted); text-align: left; text-transform: uppercase; border-bottom: 1px solid var(--border); }
+    td { padding: 14px 18px; font-size: 13px; border-bottom: 1px solid rgba(30,47,74,0.5); }
+
+    .grade-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+    .grade-1 { background: rgba(0,230,118,0.15); color: var(--good); border: 1px solid rgba(0,230,118,0.3); }
+    .grade-2 { background: rgba(255,238,88,0.15); color: var(--moderate); border: 1px solid rgba(255,238,88,0.3); }
+    .grade-3 { background: rgba(255,112,67,0.15); color: var(--bad); border: 1px solid rgba(255,112,67,0.3); }
+    .grade-4 { background: rgba(229,57,53,0.15); color: var(--vbad); border: 1px solid rgba(229,57,53,0.3); }
+
+    .pm-bar-track { width: 80px; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .pm-bar-fill { height: 100%; border-radius: 2px; transition: width 0.8s ease; }
+
+    .chart-container { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 28px; margin-top: 36px; }
+    .bar-chart { display: flex; align-items: flex-end; gap: 8px; height: 180px; margin-top: 20px; padding-bottom: 30px; position: relative; }
+    .bar-item { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+    .bar-fill { width: 70%; border-radius: 4px 4px 0 0; transition: height 0.8s ease; min-height: 2px; }
+    .bar-label { font-size: 10px; color: var(--muted); margin-top: 8px; white-space: nowrap; }
+    .bar-val { font-family: var(--font-mono); font-size: 10px; color: var(--accent); margin-bottom: 4px; }
+
+    .state-box { text-align: center; padding: 60px 20px; color: var(--muted); }
+    
+    .section-title { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
+    .section-title .line { width: 3px; height: 18px; background: var(--accent); border-radius: 2px; }
+
+    footer { text-align: center; padding: 40px 32px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; line-height: 1.8; position: relative; z-index: 1; }
+    footer a { color: var(--accent); text-decoration: none; }
+    .footer-highlight { color: var(--accent); font-weight: 700; font-size: 14px; margin: 10px 0; display: block; }
+
+    @media (max-width: 640px) { header { padding: 14px 20px; } .bar-chart { gap: 4px; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2">
+        <path d="M12 2v20M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-text">에어<span>코리아</span></div>
+      <div style="font-size:10px; color:var(--muted);">실시간 대기질 모니터링</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="api-badge">공공데이터포털 API</div>
+    <div class="live-dot"></div>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="hero-tag">정보 교과 수행평가 프로젝트</div>
+    <h1>전국 <span class="highlight">실시간 대기질</span><br>모니터링 시스템</h1>
+    <p>한국환경공단 에어코리아 API를 활용하여<br>선택한 지역의 대기 오염 농도를 실시간으로 시각화합니다.</p>
+  </div>
+
+  <div class="controls">
+    <div class="select-wrapper">
+      <select id="sidoSelect">
+        <option value="서울">서울특별시</option>
+        <option value="부산">부산광역시</option>
+        <option value="대구">대구광역시</option>
+        <option value="인천">인천광역시</option>
+        <option value="광주">광주광역시</option>
+        <option value="대전">대전광역시</option>
+        <option value="울산">울산광역시</option>
+        <option value="경기">경기도</option>
+        <option value="강원">강원도</option>
+        <option value="충북">충청북도</option>
+        <option value="충남">충청남도</option>
+        <option value="전북">전북특별자치도</option>
+        <option value="전남">전라남도</option>
+        <option value="경북">경상북도</option>
+        <option value="경남">경상남도</option>
+        <option value="제주">제주특별자치도</option>
+        <option value="세종">세종특별자치시</option>
+      </select>
+    </div>
+    <div class="select-wrapper">
+      <select id="itemSelect">
+        <option value="PM10">미세먼지 (PM10)</option>
+        <option value="PM25">초미세먼지 (PM2.5)</option>
+        <option value="O3">오존 (O3)</option>
+        <option value="NO2">이산화질소 (NO2)</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" id="fetchBtn" onclick="fetchData()">
+      <div class="spinner"></div>
+      <span id="btnText">데이터 조회</span>
+    </button>
+  </div>
+
+  <div class="summary-row" id="summaryRow" style="display:none;">
+    <div class="summary-card">
+      <div class="card-label">지역</div>
+      <div class="card-value" id="sumRegion">--</div>
+    </div>
+    <div class="summary-card">
+      <div class="card-label">평균 농도</div>
+      <div class="card-value" id="sumAvg">--</div>
+    </div>
+    <div class="summary-card">
+      <div class="card-label">상태</div>
+      <div id="sumGrade" style="margin-top:5px;">--</div>
+    </div>
+  </div>
+
+  <div class="table-wrapper">
+    <div id="tableContent">
+      <div class="state-box">조회 버튼을 눌러 데이터를 불러오세요.</div>
+    </div>
+  </div>
+
+  <div class="chart-container" id="chartSection" style="display:none;">
+    <div class="section-title"><div class="line"></div><span id="chartTitle">농도 시각화</span></div>
+    <div class="bar-chart" id="barChart"></div>
+  </div>
+</main>
+
+<footer>
+  <div style="margin-bottom:8px; font-size:14px; font-weight:600; color:var(--text);">에어코리아 실시간 대기질 모니터링 시스템</div>
+  데이터 출처: <a href="https://www.data.go.kr" target="_blank">공공데이터포털</a> &nbsp;|&nbsp; 제공: 한국환경공단<br/>
+  <span class="footer-highlight">제작자: 1204 조서진</span>
+  본 웹사이트는 정보 교과 수행평가 목적으로 제작된 결과물입니다.
+</footer>
+
+<script>
+  const API_KEY = "8e6a7b159345e3830d0b2bc209a820d5f8ac377b632ed563f160bd277cadfba9";
+  const BASE_URL = "https://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty";
+
+  const ITEM_UNITS = { PM10: "ug/m3", PM25: "ug/m3", O3: "ppm", NO2: "ppm" };
+  const ITEM_KEYS = { PM10: "pm10Value", PM25: "pm25Value", O3: "o3Value", NO2: "no2Value" };
+  const GRADE_KEYS = { PM10: "pm10Grade", PM25: "pm25Grade", O3: "o3Grade", NO2: "no2Grade" };
+  const GRADE_LABELS = { "1": "좋음", "2": "보통", "3": "나쁨", "4": "매우나쁨" };
+  const GRADE_CLASSES = { "1": "grade-1", "2": "grade-2", "3": "grade-3", "4": "grade-4" };
+  const GRADE_COLORS = { "1": "#00e676", "2": "#ffee58", "3": "#ff7043", "4": "#e53935" };
+
+  async function fetchData() {
+    const sido = document.getElementById("sidoSelect").value;
+    const item = document.getElementById("itemSelect").value;
+    const btn = document.getElementById("fetchBtn");
+    
+    btn.classList.add("loading");
+    
+    const params = new URLSearchParams({
+      serviceKey: decodeURIComponent(API_KEY),
+      returnType: "json",
+      numOfRows: "20",
+      pageNo: "1",
+      sidoName: sido,
+      ver: "1.0"
+    });
+
+    try {
+      const response = await fetch(`${BASE_URL}?${params.toString()}`);
+      const data = await response.json();
+      const items = data.response.body.items;
+      renderData(items, item, sido);
+    } catch (error) {
+      alert("데이터를 불러오는데 실패했습니다. (CORS 에러 또는 API 키 확인 필요)");
+      console.error(error);
+    } finally {
+      btn.classList.remove("loading");
+    }
+  }
+
+  function renderData(items, itemKey, sidoName) {
+    if(!items || items.length === 0) return;
+
+    const valKey = ITEM_KEYS[itemKey];
+    const grdKey = GRADE_KEYS[itemKey];
+    const unit = ITEM_UNITS[itemKey];
+
+    document.getElementById("summaryRow").style.display = "grid";
+    document.getElementById("sumRegion").textContent = sidoName;
+    
+    const validItems = items.filter(i => !isNaN(parseFloat(i[valKey])));
+    const avg = (validItems.reduce((acc, cur) => acc + parseFloat(cur[valKey]), 0) / validItems.length).toFixed(1);
+    document.getElementById("sumAvg").textContent = avg + " " + unit;
+
+    let tableHTML = `<table><thead><tr><th>측정소</th><th>농도</th><th>상태</th></tr></thead><tbody>`;
+    items.forEach(it => {
+      const grade = it[grdKey] || "2";
+      tableHTML += `
+        <tr>
+          <td>${it.stationName}</td>
+          <td>${it[valKey]} <small>${unit}</small></td>
+          <td><span class="grade-badge ${GRADE_CLASSES[grade]}">${GRADE_LABELS[grade]}</span></td>
+        </tr>`;
+    });
+    tableHTML += `</tbody></table>`;
+    document.getElementById("tableContent").innerHTML = tableHTML;
+
+    document.getElementById("chartSection").style.display = "block";
+    const chartMax = Math.max(...validItems.map(i => parseFloat(i[valKey])), 1);
+    let chartHTML = "";
+    
+    validItems.slice(0, 10).forEach(it => {
+      const val = parseFloat(it[valKey]);
+      const pct = (val / chartMax) * 100;
+      const color = GRADE_COLORS[it[grdKey]] || "#ffee58";
+      chartHTML += `
+        <div class="bar-item">
+          <div class="bar-val">${val}</div>
+          <div class="bar-fill" style="height:${pct}%; background:${color};"></div>
+          <div class="bar-label">${it.stationName}</div>
+        </div>`;
+    });
+    document.getElementById("barChart").innerHTML = chartHTML;
+  }
+</script>
+</body>
+</html>
